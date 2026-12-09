@@ -1,0 +1,68 @@
+name: Publish tracked protected downloads
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-protected-downloads.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-protected-downloads
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish existing encrypted archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          publish() {
+            local directory="$1" tag="$2" title="$3" filename="$4"
+            (cd "$directory" && sha256sum -c SHA256SUMS.txt)
+            if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes "Existing password-protected archive. Password supplied separately. See repository release notes and SHA-256 checksum." --latest=false
+            fi
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$filename"; then
+              echo "Existing asset retained to preserve download counts."
+            else
+              gh release upload "$tag" "$directory/$filename" --repo "$GITHUB_REPOSITORY"
+            fi
+            temp_dir="$(mktemp -d)"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$filename" --dir "$temp_dir"
+            cmp "$directory/$filename" "$temp_dir/$filename"
+            rm -rf "$temp_dir"
+          }
+          publish 'projects/amazon-data-extractor/v0.6.3.6' 'amazon-data-extractor-v0.6.3.6' 'Amazon Data Extractor v0.6.3.6' 'Amazon_Data_Extractor_v0.6.3.6_Protected.zip'
+          publish 'projects/shipstation-daily-shipment-check/v0.4.9.1' 'shipstation-daily-shipment-check-v0.4.9.1' 'ShipStation Daily Shipment Check v0.4.9.1' 'ShipStation_0491_Protected.zip'
+      - name: Switch README to verified release assets
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          s = p.read_text()
+          base = "https://raw.githubusercontent.com/Fenrirn97/Web-Programs/main/projects/"
+          release = "https://github.com/Fenrirn97/Web-Programs/releases/download/"
+          for folder, tag, filename in [
+              ("amazon-data-extractor/v0.6.3.6", "amazon-data-extractor-v0.6.3.6", "Amazon_Data_Extractor_v0.6.3.6_Protected.zip"),
+              ("shipstation-daily-shipment-check/v0.4.9.1", "shipstation-daily-shipment-check-v0.4.9.1", "ShipStation_0491_Protected.zip"),
+          ]:
+              s = s.replace(base + folder + "/" + filename, release + tag + "/" + filename)
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Use tracked release download links"
+            git push origin HEAD:main
+          fi
