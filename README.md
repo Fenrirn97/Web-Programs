@@ -9,3 +9,9 @@ Current password-protected Windows downloads.
 
 Extract with an AES-capable ZIP utility and the existing password supplied separately for that package.
 This repository does not publish archive passwords, API keys, or unencrypted source files. Only current downloads are listed; older encrypted packages may remain in Git history.
+
+## Developer and copyright
+
+**Developer:** [Fenrirs (Fenrirn97)](https://github.com/Fenrirn97)  
+**Copyright:** © 2026 Fenrirs (GitHub: Fenrirn97). All rights reserved for original copyrightable contributions.  
+**License:** Proprietary; see [LICENSE](LICENSE). Third-party components retain their respective licenses. Existing rights and agreements are unaffected.
